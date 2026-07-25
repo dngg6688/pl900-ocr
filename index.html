@@ -377,9 +377,7 @@
                 tesseractWorker = await Tesseract.createWorker('eng+chi_tra', 1, {
                     // 強制指定使用 jsdelivr，避免 unpkg 伺服器不穩定的問題
                     workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',
-                    corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0/tesseract-core.wasm.js',
-                    // 關閉 Blob URL，防止在嚴格的 CSP (如 iframe 或 Google Sites) 中被封鎖
-                    workerBlobURL: false
+                    corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0/tesseract-core.wasm.js'
                 });
 
                 UI.statusArea.classList.add('hidden');
