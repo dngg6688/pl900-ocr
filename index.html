@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PL-900 掃題神器</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'></script>
+
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: #0f172a; color: white; margin: 0; overflow: hidden; overscroll-behavior: none; }
+        #video-container { position: relative; width: 100vw; height: 60vh; background: #000; overflow: hidden; }
+        video { width: 100%; height: 100%; object-fit: cover; }
+        .scan-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; box-shadow: inset 0 0 0 1000px rgba(0,0,0,0.5); pointer-events: none; }
+        .scan-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 85%; height: 40%; border: 2px solid #3b82f6; border-radius: 12px; box-shadow: 0 0 20px rgba(59, 130, 246, 0.5); background: transparent; }
+        .scan-line { position: absolute; top: 0; left: 0; width: 100%; height: 2px; background: #3b82f6; box-shadow: 0 0 10px #3b82f6; animation: scan 2s linear infinite; display: none; }
+        @keyframes scan { 0% { top: 0; } 100% { top: 100%; } }
+        #results-container { height: 40vh; overflow-y: auto; background: #1e293b; border-top-left-radius: 20px; border-top-right-radius: 20px; padding: 20px; padding-bottom: 80px; box-shadow: 0 -4px 15px rgba(0,0,0,0.3); }
+        .loader { border: 4px solid #334155; border-top: 4px solid #3b82f6; border-radius: 50%; width: 24px; height: 24px; animation: spin 1s linear infinite; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        select { appearance: none; background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e"); background-repeat: no-repeat; background-position: right 1rem center; background-size: 1em; }
+    </style>
+</head>
+<body>
+
+    <!-- Navbar -->
+    <nav class="absolute top-0 w-full z-50 p-4 flex justify-between items-center bg-gradient-to-b from-black/80 to-transparent">
+        <h1 class="text-xl font-bold tracking-wider text-blue-400"><i class="fa-solid fa-expand mr-2"></i>PL-900 掃題器</h1>
+        <button id="settings-btn" class="text-white hover:text-blue-400 text-xl"><i class="fa-solid fa-gear"></i></button>
+    </nav>
+
+    <!-- Camera View -->
+    <div id="video-container">
+        <video id="camera-stream" autoplay playsinline></video>
+        <div class="scan-overlay">
+            <div class="scan-box">
+                <div class="scan-line" id="scan-line"></div>
+                <!-- Corner markers -->
+                <div class="absolute top-0 left-0 w-4 h-4 border-t-4 border-l-4 border-blue-400 rounded-tl-lg -mt-1 -ml-1"></div>
+                <div class="absolute top-0 right-0 w-4 h-4 border-t-4 border-r-4 border-blue-400 rounded-tr-lg -mt-1 -mr-1"></div>
+                <div class="absolute bottom-0 left-0 w-4 h-4 border-b-4 border-l-4 border-blue-400 rounded-bl-lg -mb-1 -ml-1"></div>
+                <div class="absolute bottom-0 right-0 w-4 h-4 border-b-4 border-r-4 border-blue-400 rounded-br-lg -mb-1 -mr-1"></div>
+            </div>
+        </div>
+        <button id="switch-camera-btn" class="absolute bottom-4 right-4 bg-slate-800/80 p-3 rounded-full shadow-lg text-white z-40 border border-slate-600">
+            <i class="fa-solid fa-camera-rotate"></i>
+        </button>
+    </div>
+
+    <!-- Results & Controls Area -->
+    <div id="results-container" class="relative z-40 -mt-4">
+
+        <!-- Controls -->
+        <div class="flex gap-2 mb-4">
+            <div class="relative w-full">
+                <select id="q-type" class="w-full bg-slate-800 text-white p-3 rounded-xl border border-slate-600 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none text-sm">
+                    <option value="auto">🔍 自動偵測題型</option>
+                    <option value="single">單選題 (單選)</option>
+                    <option value="multiple">複選題 (多選)</option>
+                    <option value="dropdown">下拉/是非題</option>
+                    <option value="matching">配對/填空題</option>
+                </select>
+            </div>
+
+            <input type="file" id="image-upload" accept="image/*" capture="environment" class="hidden">
+            <button id="upload-btn" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-600 flex items-center justify-center transition-transform active:scale-95" title="拍照或上傳圖片">
+                <i class="fa-solid fa-image"></i>
+            </button>
+
+            <button id="capture-btn" class="bg-blue-600 hover:bg-blue-500 text-white px-6 py-3 rounded-xl font-bold shadow-lg shadow-blue-900/50 flex items-center gap-2 whitespace-nowrap transition-transform active:scale-95">
+                <i class="fa-solid fa-camera"></i> 掃描
+            </button>
+        </div>
+
+        <!-- Status & Results -->
+        <div id="status-area" class="text-sm text-slate-400 mb-2 flex items-center gap-2 hidden">
+            <div class="loader"></div> <span id="status-text">正在辨識文字...</span>
+        </div>
+
+        <div id="ocr-result-box" class="bg-slate-800 p-4 rounded-xl border border-slate-700 mb-4 hidden">
+            <h3 class="text-xs font-bold text-slate-400 uppercase mb-2">相機辨識出的文字：</h3>
+            <p id="ocr-text" class="text-sm text-slate-200 break-words leading-relaxed"></p>
+        </div>
+
+        <div id="answer-box" class="hidden">
+            <!-- Populated via JS -->
+        </div>
+
+        <div id="ai-fallback-box" class="hidden mt-4">
+            <p class="text-yellow-400 text-sm mb-3"><i class="fa-solid fa-triangle-exclamation mr-1"></i> 本地題庫找不到高度吻合的題目。要使用 AI 智慧判斷嗎？</p>
+            <button id="ask-ai-btn" class="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white p-3 rounded-xl font-bold shadow-lg flex items-center justify-center gap-2 transition-transform active:scale-95">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> 讓 AI 幫我找答案
+            </button>
+        </div>
+
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4 hidden opacity-0 transition-opacity duration-300">
+        <div class="bg-slate-800 w-full max-w-md rounded-2xl p-6 border border-slate-700 shadow-2xl transform scale-95 transition-transform duration-300" id="settings-content">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-xl font-bold text-white"><i class="fa-solid fa-gear mr-2"></i>設定</h2>
+                <button id="close-settings-btn" class="text-slate-400 hover:text-white text-2xl">&times;</button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-300 mb-2">Gemini API Key (選填，用於 AI 判斷)</label>
+                    <input type="password" id="api-key-input" placeholder="輸入您的 API Key..." class="w-full bg-slate-900 border border-slate-600 rounded-lg p-3 text-white placeholder-slate-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none">
+                    <p class="text-xs text-slate-500 mt-2">金鑰僅儲存於您設備的瀏覽器中，不會上傳至其他伺服器。</p>
+                </div>
+                <button id="save-settings-btn" class="w-full bg-blue-600 text-white font-bold p-3 rounded-lg hover:bg-blue-500 transition-colors">儲存設定</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Message Box (Alert replacement) -->
+    <div id="msg-box" class="fixed top-4 left-1/2 transform -translate-x-1/2 bg-slate-800 text-white px-6 py-3 rounded-full shadow-2xl border border-slate-600 z-[100] transition-all duration-300 opacity-0 -translate-y-full flex items-center gap-2 pointer-events-none">
+        <i id="msg-icon" class="fa-solid fa-circle-info text-blue-400"></i>
+        <span id="msg-text" class="text-sm"></span>
+    </div>
+
+    <!-- Hidden Canvas for capturing video frame -->
+    <canvas id="canvas" class="hidden"></canvas>
+
+    <script>
+        // ---------------------------------------------------------
+        // 1. RAW DATA (您提供的題庫內容 - 為了示範與效能，這裡先載入您提供的樣本題)
+        // ---------------------------------------------------------
+        const rawMarkdownData = `
+# 1. 單選題(90 題)
+## 單選-001　原 Q1
+某間公司使用Dynamics 365 Sales。該公司使用名為Sales Hub的瀏覽器型應用程式。您需要確保使用者可以使用行動裝置存取Sales Hub中的資料。使用者應該安裝下列哪個應用程式？
+- [ ] Dynamics 365 Remote Assist
+- [ ] Dynamics 365 Finance
+- [ ] Dynamics 365 Business Central
+- [x] 行動電話用Dynamics 365
+正確答案: 行動電話用Dynamics 365
+
+## 單選-002　原 Q2
+您是客戶服務經理。您需要實作Power Apps入口網站，讓客戶提交案例。您可以使用何種類型的資料來源？
+- [ ] Dynamics 365連接器
+- [ ] Microsoft SharePoint
+- [ ] Microsoft Azure儲存體
+- [x] Microsoft Dataverse
+正確答案: Microsoft Dataverse
+
+## 單選-003　原 Q12
+某同事正在Power Apps中建立應用程式，並且需要自動從外部來源同步資料。該名同事無法在AppSource中找到合適且經由Microsoft核准的連接器範本。您需要為該名同事建議一個解決方案。您應該提出哪項建議？
+- [x] 建立自訂連接器。
+- [ ] 要求外部來源每週向您傳送一次資料。
+- [ ] 使用Power Automate連線至資料庫。
+- [ ] 開啟報修單給Microsoft並要求新的連接器。
+- [ ] 使用Microsoft Azure服務匯流排。
+正確答案: 建立自訂連接器。
+
+## 單選-014　原 Q48
+您是某間大型零售組織的區域經理。您負責培訓每位商店經理使用Power BI來追蹤銷售額與每日銷售目標。某位商店銷售經理記得曾學習了[使用Excel中的分析]選項，但無法在Power BI儀表板中找到該選項。您需要協助該名使用者解決該問題。您應該向該名使用者提供下列哪項建議？
+- [ ] 安裝Power BI Desktop應用程式。
+- [ ] 選取儀表板磚上的[焦點]按鈕。
+- [ ] 訂閱儀表板並前往電子郵件連結。
+- [x] 瀏覽至儀表板使用的報表。
+正確答案: 瀏覽至儀表板使用的報表。
+
+# 2. 複選題(43 題)
+## 複選-001　原 Q4
+您需要搭配Microsoft Power Platform來實作Microsoft Business Applications。下列哪三種Microsoft產品屬於Power Platform？每個正確答案都是一個完整的解答方案。 注意：每答對一選項，可得一分。
+- [x] Power Apps
+- [ ] Azure Active Directory
+- [x] Power Automate
+- [ ] Azure Machine Learning
+- [x] Power BI
+正確答案: Power Apps + Power Automate + Power BI
+
+## 複選-002　原 Q14
+某間製造公司正在評估可實作AI Builder的方法。下列哪兩種案例適用AI Builder？每個正確答案都是一個完整的解決方案。 注意：每答對一個選項，可得一分。
+- [ ] 向所有訂閱服務的使用者傳送電子郵件。
+- [ ] 從外部資料庫同步資料。
+- [ ] 從多個資料來源收集資料，並展示可顯示熱門資料的儀表板。
+- [x] 解釋影像並根據該圖影像執行動作。
+- [x] 檢測資料中的模式並預測結果。
+正確答案: 解釋影像並根據該圖影像執行動作。 + 檢測資料中的模式並預測結果。
+
+# 3. 下拉/是非題(102 題)
+## 下拉-001　原 Q5
+某公司計劃實施Power Platform應用。該公司不計畫使用任何開發工具或外掛程式。 您可以執行哪些操作？ 對於以下每個語句，如果陳述屬實，請選擇"是"。否則，請選擇"否"。 註：每選對一項得一分。
+- 您可以將 Dynamics 365 Sales 的帳戶資訊與協力廠商資料庫同步。
+  - 選項:YES / NO
+- 您可以使用 Power Automate 流程從訂單建立發票，然後將發票傳送给客戶。
+  - 選項:YES / NO
+正確答案: YES , YES
+
+## 下拉-002　原 Q6
+某公司計劃使用Power Platform來建置應用程式，協助解決特定的商務難題。您需要建議可使用哪種合適的Power Apps類型。您應該提出哪項建議？作答時，請在作答區中選取適當的選項。注意：每答對一個選項，可得一分。
+- 現場技術人員需要使用行動應用程式來擷取不良產品的位置與影像。
+  - 選項:畫布應用程式 / Power Apps入口網站 / Microsoft Dataverse
+- 銷售代表需要在銷售應用程式中查看不同的檢視和儀表板。
+  - 選項:畫布應用程式 / 模型導向應用程式 / Power Apps入口網站
+正確答案: 畫布應用程式 , 模型導向應用程式
+
+# 4. 配對/填空題(74 題)
+## 配對-001　原 Q3
+您需要解釋Common Data Model的主要元件及其功能。請將每種工具與其目的配對。作答時，請將左側列資料行所列的適當工具，拖曳至右側對應的目的。每個工具可能只使用一次，也可能使用多次，甚至完全用不到。 注意：每答對一個選項，可得一分。
+- 利用商務邏輯、安全性與整合，快速進入應用程序開發階段。 → Microsoft Dataverse
+- 用於存取資料的一組記錄。 → 實體
+未使用選項: 數據連接器 / Common Data Model / 工作流程
+正確答案: Microsoft Dataverse , 實體
+
+## 配對-002　原 Q8
+某旅遊公司計劃使用Microsoft Power Platform來建立工具，以協助旅行社預訂客戶的行程。您需要為該公司建議解決方案。 您應該提出哪項建議？作答時，請將適當的工具拖曳至正確的需求。每個工具可能只使用一次，也可能使用多次，甚至完全用不到。注意：每答對一個選項，可得一分。
+- 如果客戶與未滿18歲的人同行，則必須顯示某個欄位以收集該名未滿18歲旅客的出生日期。 → 商務規則
+- 確保所有旅行社對所有客戶皆使用相同的流程。 → 商務程序流程
+- 預訂完成後，向客戶傳送確認電子郵件。 → Power Automate
+未使用選項: Power BI
+正確答案: 商務規則 , 商務程序流程 , Power Automate
+`;
+
+        // ---------------------------------------------------------
+        // 2. PARSE DATA
+        // ---------------------------------------------------------
+        let questionBank = [];
+
+        function parseQuestionBank(markdown) {
+            const lines = markdown.split('\n');
+            let currentCategory = 'auto'; // single, multiple, dropdown, matching
+            let currentQuestion = null;
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i].trim();
+
+                // Detect category headers
+                if (line.includes('# 1. 單選題')) currentCategory = 'single';
+                else if (line.includes('# 2. 複選題')) currentCategory = 'multiple';
+                else if (line.includes('# 3. 下拉/是非題')) currentCategory = 'dropdown';
+                else if (line.includes('# 4. 配對/填空題')) currentCategory = 'matching';
+
+                // Detect new question block
+                if (line.startsWith('## ')) {
+                    if (currentQuestion) questionBank.push(currentQuestion);
+                    currentQuestion = {
+                        id: line.replace('## ', '').trim(),
+                        category: currentCategory,
+                        body: '',
+                        options: [],
+                        answerText: ''
+                    };
+                } else if (currentQuestion) {
+                    // Extract answer
+                    if (line.startsWith('正確答案:')) {
+                        currentQuestion.answerText = line.replace('正確答案:', '').trim();
+                    }
+                    // Extract options
+                    else if (line.startsWith('- [ ]') || line.startsWith('- [x]') || line.includes('選項:')) {
+                        currentQuestion.options.push(line);
+                    }
+                    else if (line.includes('未使用選項:')) {
+                        currentQuestion.options.push(line);
+                    }
+                    // Accumulate body text
+                    else if (line.length > 0 && !line.startsWith('#')) {
+                        currentQuestion.body += line + ' ';
+                    }
+                }
+            }
+            if (currentQuestion) questionBank.push(currentQuestion);
+            console.log(`Parsed ${questionBank.length} questions.`);
+        }
+
+        parseQuestionBank(rawMarkdownData);
+
+        // ---------------------------------------------------------
+        // 3. UI STATE & UTILS
+        // ---------------------------------------------------------
+        const UI = {
+            video: document.getElementById('camera-stream'),
+            canvas: document.getElementById('canvas'),
+            captureBtn: document.getElementById('capture-btn'),
+            uploadBtn: document.getElementById('upload-btn'), // 新增
+            imageUpload: document.getElementById('image-upload'), // 新增
+            switchCameraBtn: document.getElementById('switch-camera-btn'),
+            scanLine: document.getElementById('scan-line'),
+            statusArea: document.getElementById('status-area'),
+            statusText: document.getElementById('status-text'),
+            ocrResultBox: document.getElementById('ocr-result-box'),
+            ocrText: document.getElementById('ocr-text'),
+            answerBox: document.getElementById('answer-box'),
+            qTypeSelect: document.getElementById('q-type'),
+            aiFallbackBox: document.getElementById('ai-fallback-box'),
+            askAiBtn: document.getElementById('ask-ai-btn'),
+
+            // Settings
+            settingsBtn: document.getElementById('settings-btn'),
+            settingsModal: document.getElementById('settings-modal'),
+            settingsContent: document.getElementById('settings-content'),
+            closeSettingsBtn: document.getElementById('close-settings-btn'),
+            saveSettingsBtn: document.getElementById('save-settings-btn'),
+            apiKeyInput: document.getElementById('api-key-input')
+        };
+
+        let currentStream = null;
+        let useFrontCamera = false;
+        let isProcessing = false;
+        let tesseractWorker = null;
+        let currentOcrText = "";
+
+        // Custom Message Box Function
+        function showMessage(text, isError = false) {
+            const msgBox = document.getElementById('msg-box');
+            const msgText = document.getElementById('msg-text');
+            const msgIcon = document.getElementById('msg-icon');
+
+            msgText.textContent = text;
+            if(isError) {
+                msgIcon.className = 'fa-solid fa-circle-xmark text-red-400';
+                msgBox.classList.replace('border-slate-600', 'border-red-900/50');
+            } else {
+                msgIcon.className = 'fa-solid fa-circle-info text-blue-400';
+                msgBox.classList.replace('border-red-900/50', 'border-slate-600');
+            }
+
+            msgBox.classList.remove('opacity-0', '-translate-y-full');
+            msgBox.classList.add('opacity-100', 'translate-y-0');
+
+            setTimeout(() => {
+                msgBox.classList.remove('opacity-100', 'translate-y-0');
+                msgBox.classList.add('opacity-0', '-translate-y-full');
+            }, 3000);
+        }
+
+        // ---------------------------------------------------------
+        // 4. CAMERA INITIALIZATION
+        // ---------------------------------------------------------
+        async function startCamera() {
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+            }
+
+            const constraints = {
+                video: {
+                    facingMode: useFrontCamera ? "user" : "environment",
+                    width: { ideal: 1280 },
+                    height: { ideal: 720 }
+                }
+            };
+
+            try {
+                currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+                UI.video.srcObject = currentStream;
+            } catch (err) {
+                console.error("Camera error:", err);
+                // 更改錯誤提示，引導使用者使用上傳功能
+                showMessage("瀏覽器限制或權限被拒絕，請改用左側的「圖片/拍照」按鈕上傳題目。", true);
+                UI.video.style.display = 'none'; // 隱藏無效的影片區塊
+                document.querySelector('.scan-overlay').innerHTML = `
+                    <div class="flex items-center justify-center h-full w-full bg-slate-900/80 text-slate-400 text-sm flex-col gap-3">
+                        <i class="fa-solid fa-video-slash text-4xl mb-2"></i>
+                        <p>無法即時開啟相機</p>
+                        <p class="text-xs">請點擊下方 <i class="fa-solid fa-image mx-1"></i> 按鈕拍照或上傳</p>
+                    </div>
+                `;
+            }
+        }
+
+        UI.switchCameraBtn.addEventListener('click', () => {
+            useFrontCamera = !useFrontCamera;
+            startCamera();
+        });
+
+        // ---------------------------------------------------------
+        // 5. TESSERACT OCR INIT
+        // ---------------------------------------------------------
+        async function initTesseract() {
+            try {
+                UI.statusArea.classList.remove('hidden');
+                UI.statusText.textContent = "正在載入 OCR 引擎 (首次載入可能需要幾秒鐘)...";
+
+                tesseractWorker = await Tesseract.createWorker('eng+chi_tra', 1, {
+                    // 強制指定使用 jsdelivr，避免 unpkg 伺服器不穩定的問題
+                    workerPath: 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/worker.min.js',
+                    corePath: 'https://cdn.jsdelivr.net/npm/tesseract.js-core@5.0.0/tesseract-core.wasm.js',
+                    // 關閉 Blob URL，防止在嚴格的 CSP (如 iframe 或 Google Sites) 中被封鎖
+                    workerBlobURL: false
+                });
+
+                UI.statusArea.classList.add('hidden');
+            } catch (error) {
+                console.error("Tesseract Init Error:", error);
+                showMessage("OCR 引擎載入失敗，請檢查網路連線或重新整理網頁。", true);
+                UI.statusArea.classList.add('hidden');
+            }
+        }
+
+        // ---------------------------------------------------------
+        // 6. CAPTURE & PROCESS
+        // ---------------------------------------------------------
+
+        UI.uploadBtn.addEventListener('click', () => {
+            UI.imageUpload.click();
+        });
+
+        UI.imageUpload.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            if (!tesseractWorker) {
+                showMessage("OCR 引擎尚未準備好，請稍候。", true);
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = async () => {
+                    // 繪製上傳的圖片到 Canvas 進行辨識
+                    const context = UI.canvas.getContext('2d');
+                    UI.canvas.width = img.width;
+                    UI.canvas.height = img.height;
+                    context.drawImage(img, 0, 0, img.width, img.height);
+
+                    processCanvasForOCR("正在辨識上傳的圖片...");
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+
+            // 清除 input value 讓同一張圖片可以重複選取
+            UI.imageUpload.value = '';
+        });
+
+        UI.captureBtn.addEventListener('click', () => {
+            if (!currentStream || !UI.video.srcObject) {
+                showMessage("相機未開啟，請使用圖片上傳功能。", true);
+                return;
+            }
+
+            // Draw current video frame to canvas
+            const context = UI.canvas.getContext('2d');
+            UI.canvas.width = UI.video.videoWidth;
+            UI.canvas.height = UI.video.videoHeight;
+            context.drawImage(UI.video, 0, 0, UI.canvas.width, UI.canvas.height);
+
+            processCanvasForOCR("正在擷取影像與辨識文字...");
+        });
+
+        // 獨立出 OCR 處理邏輯共用
+        async function processCanvasForOCR(statusMessage) {
+            if (isProcessing) return;
+            isProcessing = true;
+
+            UI.scanLine.style.display = 'block';
+            UI.ocrResultBox.classList.add('hidden');
+            UI.answerBox.classList.add('hidden');
+            UI.aiFallbackBox.classList.add('hidden');
+
+            UI.statusArea.classList.remove('hidden');
+            UI.statusText.textContent = statusMessage;
+
+            try {
+                const { data: { text } } = await tesseractWorker.recognize(UI.canvas);
+                currentOcrText = text.trim();
+
+                UI.ocrText.textContent = currentOcrText;
+                UI.ocrResultBox.classList.remove('hidden');
+
+                if (currentOcrText.length < 5) {
+                    showMessage("辨識出的文字太少，請確保文字清晰並重新嘗試。", true);
+                } else {
+                    searchDatabase(currentOcrText);
+                }
+
+            } catch (err) {
+                console.error(err);
+                showMessage("文字辨識失敗。", true);
+            } finally {
+                isProcessing = false;
+                UI.scanLine.style.display = 'none';
+                UI.statusArea.classList.add('hidden');
+            }
+        }
+
+        // ---------------------------------------------------------
+        // 7. SEARCH ALGORITHM
+        // ---------------------------------------------------------
+        function sanitizeText(text) {
+            // Remove spaces, punctuation, convert to lower case for comparison
+            return text.replace(/[\s.,/#!$%^&*;:{}=\-_`~()？。，、！「」]/g,"").toLowerCase();
+        }
+
+        // Simple longest common subsequence / overlap logic for OCR errors
+        function getSimilarity(str1, str2) {
+            const s1 = sanitizeText(str1);
+            const s2 = sanitizeText(str2);
+            if (s1.length === 0 || s2.length === 0) return 0;
+
+            // Check how many chunks of str1 exist in str2
+            let matches = 0;
+            const chunkSize = 3;
+            if(s1.length < chunkSize) return s1 === s2 ? 1 : 0;
+
+            for(let i=0; i <= s1.length - chunkSize; i++){
+                const chunk = s1.substring(i, i + chunkSize);
+                if(s2.includes(chunk)) matches++;
+            }
+            return matches / (s1.length - chunkSize + 1);
+        }
+
+        function searchDatabase(ocrText) {
+            const selectedType = UI.qTypeSelect.value;
+            let bestMatch = null;
+            let highestScore = 0;
+
+            for (const q of questionBank) {
+                // Filter by type if not auto
+                if (selectedType !== 'auto' && q.category !== selectedType) continue;
+
+                const score = getSimilarity(ocrText, q.body);
+                if (score > highestScore) {
+                    highestScore = score;
+                    bestMatch = q;
+                }
+            }
+
+            renderResult(bestMatch, highestScore);
+        }
+
+        function renderResult(match, score) {
+            UI.answerBox.classList.remove('hidden');
+
+            if (match && score > 0.15) { // Threshold for a "match"
+
+                let typeLabel = "";
+                if(match.category === 'single') typeLabel = '<span class="bg-blue-900 text-blue-300 text-xs px-2 py-1 rounded">單選題</span>';
+                if(match.category === 'multiple') typeLabel = '<span class="bg-purple-900 text-purple-300 text-xs px-2 py-1 rounded">複選題</span>';
+                if(match.category === 'dropdown') typeLabel = '<span class="bg-emerald-900 text-emerald-300 text-xs px-2 py-1 rounded">下拉/是非</span>';
+                if(match.category === 'matching') typeLabel = '<span class="bg-amber-900 text-amber-300 text-xs px-2 py-1 rounded">配對/填空</span>';
+
+                let optionsHtml = match.options.map(opt => `<div class="text-xs text-slate-400 mt-1">${opt.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</div>`).join('');
+
+                UI.answerBox.innerHTML = `
+                    <div class="bg-slate-700 p-4 rounded-xl border border-slate-600 shadow-xl relative overflow-hidden">
+                        <div class="absolute top-0 right-0 bg-green-600 text-white text-[10px] font-bold px-2 py-1 rounded-bl-lg">匹配率 ${(score*100).toFixed(0)}%</div>
+                        <div class="flex items-center gap-2 mb-2">
+                            <h2 class="text-lg font-bold text-white">${match.id}</h2>
+                            ${typeLabel}
+                        </div>
+                        <p class="text-sm text-slate-300 mb-3 leading-relaxed">${match.body}</p>
+                        ${optionsHtml ? `<div class="mb-3 bg-slate-800 p-2 rounded">${optionsHtml}</div>` : ''}
+                        <div class="bg-green-900/40 border border-green-500/50 p-3 rounded-lg mt-2">
+                            <span class="text-green-400 font-bold text-sm"><i class="fa-solid fa-check mr-2"></i>解答：</span>
+                            <span class="text-white text-sm font-bold">${match.answerText}</span>
+                        </div>
+                    </div>
+                `;
+
+                // If score is low, suggest AI
+                if (score < 0.4) {
+                    UI.aiFallbackBox.classList.remove('hidden');
+                } else {
+                    UI.aiFallbackBox.classList.add('hidden');
+                }
+
+            } else {
+                UI.answerBox.innerHTML = `
+                    <div class="bg-red-900/40 border border-red-500/50 p-4 rounded-xl text-center">
+                        <i class="fa-solid fa-magnifying-glass-minus text-3xl text-red-400 mb-2"></i>
+                        <h3 class="text-white font-bold">找不到符合的題目</h3>
+                        <p class="text-xs text-slate-300 mt-1">請嘗試拉近距離、確保光源充足，或更改題型過濾器。</p>
+                    </div>
+                `;
+                UI.aiFallbackBox.classList.remove('hidden');
+            }
+        }
+
+        // ---------------------------------------------------------
+        // 8. GEMINI AI INTEGRATION
+        // ---------------------------------------------------------
+        UI.askAiBtn.addEventListener('click', async () => {
+            const apiKey = localStorage.getItem('pl900_gemini_key');
+            if (!apiKey) {
+                showMessage("請先點擊右上角設定，輸入您的 Gemini API Key。", true);
+                openSettings();
+                return;
+            }
+
+            UI.statusArea.classList.remove('hidden');
+            UI.statusText.textContent = "AI 正在思考中...";
+            UI.aiFallbackBox.classList.add('hidden');
+            UI.answerBox.innerHTML = '';
+
+            const prompt = `
+            你是一個 Microsoft PL-900 考試專家。
+            使用者剛才使用相機掃描了一道題目，OCR 辨識出的文字如下：
+            「${currentOcrText}」
+
+            這段文字可能有錯字或斷行錯誤。
+            請根據你對 PL-900 的知識，或是推敲這段文字最有可能的完整題目是什麼，並給出正確答案。
+            請以簡潔、易讀的繁體中文字格式回覆，包含：
+            1. 推測的完整題目 (若能辨識)
+            2. 正確解答
+            3. 簡短的解釋 (一句話即可)
+            `;
+
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
+                const payload = {
+                    contents: [{ parts: [{ text: prompt }] }],
+                };
+
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const result = await response.json();
+
+                if (result.error) {
+                    throw new Error(result.error.message);
+                }
+
+                const aiText = result.candidates[0].content.parts[0].text;
+
+                // Render AI Result
+                // Convert simple markdown to HTML
+                const formattedText = aiText
+                    .replace(/\*\*(.*?)\*\*/g, '<strong class="text-blue-300">$1</strong>')
+                    .replace(/\n/g, '<br>');
+
+                UI.answerBox.innerHTML = `
+                    <div class="bg-indigo-900/40 border border-indigo-500/50 p-4 rounded-xl shadow-xl">
+                        <div class="flex items-center gap-2 mb-3">
+                            <i class="fa-solid fa-wand-magic-sparkles text-indigo-400 text-xl"></i>
+                            <h3 class="text-white font-bold">AI 智慧解答</h3>
+                        </div>
+                        <p class="text-sm text-slate-200 leading-relaxed">${formattedText}</p>
+                    </div>
+                `;
+                UI.answerBox.classList.remove('hidden');
+
+            } catch (err) {
+                console.error(err);
+                showMessage("AI 請求失敗，請檢查網路或 API Key 是否正確。", true);
+                UI.aiFallbackBox.classList.remove('hidden');
+            } finally {
+                UI.statusArea.classList.add('hidden');
+            }
+        });
+
+        // ---------------------------------------------------------
+        // 9. SETTINGS MODAL LOGIC
+        // ---------------------------------------------------------
+        function openSettings() {
+            UI.apiKeyInput.value = localStorage.getItem('pl900_gemini_key') || '';
+            UI.settingsModal.classList.remove('hidden');
+            // Trigger reflow for transition
+            void UI.settingsModal.offsetWidth;
+            UI.settingsModal.classList.remove('opacity-0');
+            UI.settingsContent.classList.remove('scale-95');
+            UI.settingsContent.classList.add('scale-100');
+        }
+
+        function closeSettings() {
+            UI.settingsModal.classList.add('opacity-0');
+            UI.settingsContent.classList.remove('scale-100');
+            UI.settingsContent.classList.add('scale-95');
+            setTimeout(() => {
+                UI.settingsModal.classList.add('hidden');
+            }, 300);
+        }
+
+        UI.settingsBtn.addEventListener('click', openSettings);
+        UI.closeSettingsBtn.addEventListener('click', closeSettings);
+        UI.settingsModal.addEventListener('click', (e) => {
+            if (e.target === UI.settingsModal) closeSettings();
+        });
+
+        UI.saveSettingsBtn.addEventListener('click', () => {
+            const key = UI.apiKeyInput.value.trim();
+            if (key) {
+                localStorage.setItem('pl900_gemini_key', key);
+                showMessage("設定已儲存！");
+            } else {
+                localStorage.removeItem('pl900_gemini_key');
+                showMessage("API Key 已清除。");
+            }
+            closeSettings();
+        });
+
+        // ---------------------------------------------------------
+        // 10. APP INIT
+        // ---------------------------------------------------------
+        window.addEventListener('DOMContentLoaded', () => {
+            startCamera();
+            initTesseract();
+        });
+
+    </script>
+</body>
+</html>
